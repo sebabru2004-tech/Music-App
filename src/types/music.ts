@@ -42,6 +42,21 @@ export interface BackingNoteEvent {
   voice: 'bass' | 'chord';
 }
 
+export type PianoEra =
+  | 'Barock'
+  | 'Klassik'
+  | 'Romantik'
+  | 'Impressionismus'
+  | 'Ragtime'
+  | 'Traditionell'
+  | 'Modern';
+
+export interface ExerciseSection {
+  label: string;
+  startMeasure: number; // 1-indexed
+  endMeasure?: number;
+}
+
 export interface Exercise {
   id: string;
   title: string;
@@ -56,6 +71,16 @@ export interface Exercise {
   pianoNotes?: PianoNoteEvent[];
   drumHits?: DrumHitEvent[];
   backingNotes?: BackingNoteEvent[];
+  // Full-length piece catalog & discovery fields
+  composer?: string;
+  era?: PianoEra;
+  difficultyLevel?: 1 | 2 | 3;
+  midiUrl?: string;
+  keySignatureFifths?: number;
+  measuresCount?: number;
+  durationLabel?: string;
+  license?: string;
+  sections?: ExerciseSection[];
 }
 
 export interface HitEvaluation {
@@ -180,29 +205,36 @@ export const DEFAULT_YAMAHA_DTX_MAP: DrumMidiMap = {
 };
 
 const NOTE_NAMES_SHARP = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B'];
-const DIATONIC_OFFSET_IN_OCTAVE = [0, 0, 1, 1, 2, 3, 3, 4, 4, 5, 5, 6];
-const IS_SHARP_IN_OCTAVE = [false, true, false, true, false, false, true, false, true, false, true, false];
+const NOTE_NAMES_FLAT = ['C', 'D♭', 'D', 'E♭', 'E', 'F', 'G♭', 'G', 'A♭', 'A', 'B♭', 'B'];
+const DIATONIC_OFFSET_SHARP = [0, 0, 1, 1, 2, 3, 3, 4, 4, 5, 5, 6];
+const DIATONIC_OFFSET_FLAT = [0, 1, 1, 2, 2, 3, 4, 4, 5, 5, 6, 6];
+const IS_BLACK_IN_OCTAVE = [false, true, false, true, false, false, true, false, true, false, true, false];
 
-export function midiToNoteName(midi: number): string {
+export function midiToNoteName(midi: number, preferFlats = false): string {
   const octave = Math.floor(midi / 12) - 1;
-  const note = NOTE_NAMES_SHARP[((midi % 12) + 12) % 12];
+  const pc = ((midi % 12) + 12) % 12;
+  const note = preferFlats ? NOTE_NAMES_FLAT[pc] : NOTE_NAMES_SHARP[pc];
   return `${note}${octave}`;
 }
 
 export function isBlackKey(midi: number): boolean {
-  return IS_SHARP_IN_OCTAVE[((midi % 12) + 12) % 12];
+  return IS_BLACK_IN_OCTAVE[((midi % 12) + 12) % 12];
 }
 
 /**
  * Returns diatonic step relative to Middle C (C4 = MIDI 60 => step 0, D4 => 1, E4 => 2...)
- * Ideal for crisp musical staff engraving on Treble and Bass clefs.
+ * Ideal for crisp musical staff engraving on Treble and Bass clefs with sharps or flats.
  */
-export function midiToDiatonicStepFromC4(midi: number): { step: number; accidental: 'sharp' | null } {
+export function midiToDiatonicStepFromC4(
+  midi: number,
+  preferFlats = false,
+): { step: number; accidental: 'sharp' | 'flat' | null } {
   const octaveFromC4 = Math.floor(midi / 12) - 5;
   const pitchClass = ((midi % 12) + 12) % 12;
-  const step = octaveFromC4 * 7 + DIATONIC_OFFSET_IN_OCTAVE[pitchClass];
+  const offsets = preferFlats ? DIATONIC_OFFSET_FLAT : DIATONIC_OFFSET_SHARP;
+  const step = octaveFromC4 * 7 + offsets[pitchClass];
   return {
     step,
-    accidental: IS_SHARP_IN_OCTAVE[pitchClass] ? 'sharp' : null,
+    accidental: IS_BLACK_IN_OCTAVE[pitchClass] ? (preferFlats ? 'flat' : 'sharp') : null,
   };
 }

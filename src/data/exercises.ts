@@ -125,72 +125,55 @@ const popPlayalongNotes = buildPianoNotes([
   { midi: 65, startBeat: 14, durationBeats: 2, hand: 'right', finger: 5 },
 ]);
 
-// 3. Menuett in G-Dur (Petzold / Bach BWV Anh. 114 – 3/4 Takt!)
-const minuetInGNotes = buildPianoNotes([
-  // Takt 1 (3/4)
-  { midi: 74, startBeat: 0, durationBeats: 1, hand: 'right', finger: 5, chordLabel: 'G' },
-  { midi: 67, startBeat: 1, durationBeats: 0.5, hand: 'right', finger: 1 },
-  { midi: 69, startBeat: 1.5, durationBeats: 0.5, hand: 'right', finger: 2 },
-  { midi: 71, startBeat: 2, durationBeats: 0.5, hand: 'right', finger: 3 },
-  { midi: 72, startBeat: 2.5, durationBeats: 0.5, hand: 'right', finger: 4 },
-  { midi: 55, startBeat: 0, durationBeats: 2, hand: 'left', finger: 3 },
-  { midi: 59, startBeat: 0, durationBeats: 2, hand: 'left', finger: 1 },
-  { midi: 57, startBeat: 2, durationBeats: 1, hand: 'left', finger: 2 },
 
-  // Takt 2
-  { midi: 74, startBeat: 3, durationBeats: 1, hand: 'right', finger: 5 },
-  { midi: 67, startBeat: 4, durationBeats: 1, hand: 'right', finger: 1 },
-  { midi: 67, startBeat: 5, durationBeats: 1, hand: 'right', finger: 1 },
-  { midi: 59, startBeat: 3, durationBeats: 3, hand: 'left', finger: 1 },
 
-  // Takt 3 (C / G)
-  { midi: 76, startBeat: 6, durationBeats: 1, hand: 'right', finger: 3, chordLabel: 'C' },
-  { midi: 72, startBeat: 7, durationBeats: 0.5, hand: 'right', finger: 1 },
-  { midi: 74, startBeat: 7.5, durationBeats: 0.5, hand: 'right', finger: 2 },
-  { midi: 76, startBeat: 8, durationBeats: 0.5, hand: 'right', finger: 3 },
-  { midi: 78, startBeat: 8.5, durationBeats: 0.5, hand: 'right', finger: 4 }, // F#5!
-  { midi: 60, startBeat: 6, durationBeats: 3, hand: 'left', finger: 1 },
+const fullPopPlayalongNotes: PianoNoteEvent[] = buildPianoNotes(
+  [0, 16, 32, 48].flatMap((offset, pass) =>
+    popPlayalongNotes.map(({ id: _id, ...n }) => ({
+      ...n,
+      midi: pass === 2 && n.hand === 'right' ? n.midi + 12 : n.midi,
+      startBeat: n.startBeat + offset,
+    })),
+  ),
+);
 
-  // Takt 4
-  { midi: 79, startBeat: 9, durationBeats: 1, hand: 'right', finger: 5, chordLabel: 'G' },
-  { midi: 67, startBeat: 10, durationBeats: 1, hand: 'right', finger: 1 },
-  { midi: 67, startBeat: 11, durationBeats: 1, hand: 'right', finger: 1 },
-  { midi: 59, startBeat: 9, durationBeats: 2, hand: 'left', finger: 2 },
-  { midi: 55, startBeat: 11, durationBeats: 1, hand: 'left', finger: 4 },
-]);
+// 4. Vollständiger 12-Takt C-Blues Shuffle & Synkopen-Workout (48 Beats / 12 Takte)
+const TWELVE_BAR_ROOTS: { root: number; label: string; lickTranspose: number }[] = [
+  { root: 48, label: 'C7', lickTranspose: 0 },
+  { root: 48, label: 'C7', lickTranspose: 0 },
+  { root: 48, label: 'C7', lickTranspose: 0 },
+  { root: 48, label: 'C7', lickTranspose: 0 },
+  { root: 41, label: 'F7', lickTranspose: 5 },
+  { root: 41, label: 'F7', lickTranspose: 5 },
+  { root: 48, label: 'C7', lickTranspose: 0 },
+  { root: 48, label: 'C7', lickTranspose: 0 },
+  { root: 43, label: 'G7', lickTranspose: 7 },
+  { root: 41, label: 'F7', lickTranspose: 5 },
+  { root: 48, label: 'C7', lickTranspose: 0 },
+  { root: 43, label: 'G7', lickTranspose: 7 },
+];
 
-// 4. C-Blues Rhythmus & Syncopen-Workout
-const bluesRhythmPianoNotes = buildPianoNotes([
-  // Measure 1: Shuffle Bass + Offbeat Blues Riff (Eb4 -> E4 -> G4 -> C5)
-  { midi: 48, startBeat: 0, durationBeats: 1, hand: 'left', chordLabel: 'C7' },
-  { midi: 55, startBeat: 0, durationBeats: 1, hand: 'left' },
-  { midi: 48, startBeat: 1, durationBeats: 1, hand: 'left' },
-  { midi: 57, startBeat: 1, durationBeats: 1, hand: 'left' },
-  { midi: 48, startBeat: 2, durationBeats: 1, hand: 'left' },
-  { midi: 58, startBeat: 2, durationBeats: 1, hand: 'left' },
-  { midi: 48, startBeat: 3, durationBeats: 1, hand: 'left' },
-  { midi: 57, startBeat: 3, durationBeats: 1, hand: 'left' },
-
-  { midi: 63, startBeat: 0.5, durationBeats: 0.5, hand: 'right', finger: 2 }, // D#/Eb4
-  { midi: 64, startBeat: 1, durationBeats: 1, hand: 'right', finger: 3 },
-  { midi: 67, startBeat: 2, durationBeats: 0.5, hand: 'right', finger: 4 },
-  { midi: 72, startBeat: 2.5, durationBeats: 1.5, hand: 'right', finger: 5 },
-
-  // Measure 2: F7 Blues response
-  { midi: 41, startBeat: 4, durationBeats: 1, hand: 'left', chordLabel: 'F7' },
-  { midi: 48, startBeat: 4, durationBeats: 1, hand: 'left' },
-  { midi: 41, startBeat: 5, durationBeats: 1, hand: 'left' },
-  { midi: 50, startBeat: 5, durationBeats: 1, hand: 'left' },
-  { midi: 41, startBeat: 6, durationBeats: 1, hand: 'left' },
-  { midi: 51, startBeat: 6, durationBeats: 1, hand: 'left' },
-  { midi: 41, startBeat: 7, durationBeats: 1, hand: 'left' },
-  { midi: 50, startBeat: 7, durationBeats: 1, hand: 'left' },
-
-  { midi: 70, startBeat: 4.5, durationBeats: 0.5, hand: 'right', finger: 4 }, // Bb4
-  { midi: 69, startBeat: 5, durationBeats: 1, hand: 'right', finger: 3 },
-  { midi: 65, startBeat: 6, durationBeats: 0.5, hand: 'right', finger: 2 },
-  { midi: 60, startBeat: 6.5, durationBeats: 1.5, hand: 'right', finger: 1 },
-]);
+const bluesRhythmPianoNotes = buildPianoNotes(
+  TWELVE_BAR_ROOTS.flatMap((bar, mIdx) => {
+    const b0 = mIdx * 4;
+    const r = bar.root;
+    const t = bar.lickTranspose;
+    return [
+      { midi: r, startBeat: b0 + 0, durationBeats: 1, hand: 'left' as const, chordLabel: bar.label },
+      { midi: r + 7, startBeat: b0 + 0, durationBeats: 1, hand: 'left' as const },
+      { midi: r, startBeat: b0 + 1, durationBeats: 1, hand: 'left' as const },
+      { midi: r + 9, startBeat: b0 + 1, durationBeats: 1, hand: 'left' as const },
+      { midi: r, startBeat: b0 + 2, durationBeats: 1, hand: 'left' as const },
+      { midi: r + 10, startBeat: b0 + 2, durationBeats: 1, hand: 'left' as const },
+      { midi: r, startBeat: b0 + 3, durationBeats: 1, hand: 'left' as const },
+      { midi: r + 9, startBeat: b0 + 3, durationBeats: 1, hand: 'left' as const },
+      { midi: 63 + t, startBeat: b0 + 0.5, durationBeats: 0.5, hand: 'right' as const, finger: 2 },
+      { midi: 64 + t, startBeat: b0 + 1, durationBeats: 1, hand: 'right' as const, finger: 3 },
+      { midi: 67 + t, startBeat: b0 + 2, durationBeats: 0.5, hand: 'right' as const, finger: 4 },
+      { midi: 72 + (t >= 5 ? t - 12 : t), startBeat: b0 + 2.5, durationBeats: 1.5, hand: 'right' as const, finger: 5 },
+    ];
+  }),
+);
 
 /* =========================================================================
    DRUM EXERCISES (YAMAHA DTX6K3-X) – RUDIMENTS, RHYTHM & PLAYALONGS
@@ -444,40 +427,37 @@ export const BUILT_IN_EXERCISES: Exercise[] = [
   {
     id: 'piano-pop-playalong',
     title: 'Pop-Ballade Playalong (C – G – Am – F)',
-    subtitle: 'Playalong · Akkord-Rhythmus & Begleitung',
+    composer: 'TaktWerk Studio',
+    subtitle: 'Modern Playalong · 16 Takte Akkord-Rhythmus & Begleitung',
+    era: 'Modern',
+    difficultyLevel: 1,
     category: 'playalong',
     instrument: 'piano',
     bpm: 88,
     beatsPerMeasure: 4,
-    totalBeats: 16,
+    totalBeats: 64,
+    measuresCount: 16,
+    durationLabel: '0:45 Min.',
     description:
-      'Die meistgespielte Akkordfolge der Popmusik. Tipp: Isoliere die Rechte oder Linke Hand – TaktWerk spielt die andere Hand automatisch mit!',
-    pianoNotes: popPlayalongNotes,
-  },
-  {
-    id: 'piano-minuet-g',
-    title: 'Menuett in G-Dur (Petzold / Bach)',
-    subtitle: 'Klassik · 3/4-Takt & Vorzeichen (F♯)',
-    category: 'classic',
-    instrument: 'piano',
-    bpm: 104,
-    beatsPerMeasure: 3,
-    totalBeats: 12,
-    description:
-      'Trainiert unabhängige Linienführung beider Hände im 3/4-Takt inklusive F♯ auf den schwarzen Tasten.',
-    pianoNotes: minuetInGNotes,
+      'Die meistgespielte Akkordfolge der Popmusik über 16 Takte inklusive hoher Oktav-Steigerung. Isoliere Rechte oder Linke Hand – TaktWerk spielt die andere Hand mit!',
+    pianoNotes: fullPopPlayalongNotes,
   },
   {
     id: 'piano-blues-rhythm',
-    title: 'C-Blues Shuffle & Synkopen',
-    subtitle: 'Rhythmus-Übung · Offbeat-Timing',
+    title: '12-Takt C-Blues Shuffle & Synkopen',
+    composer: 'TaktWerk Studio',
+    subtitle: 'Modern Blues · Komplettes 12-Bar-Blues Schema (C7 – F7 – G7)',
+    era: 'Modern',
+    difficultyLevel: 2,
     category: 'rhythm',
     instrument: 'piano',
-    bpm: 92,
+    bpm: 94,
     beatsPerMeasure: 4,
-    totalBeats: 8,
+    totalBeats: 48,
+    measuresCount: 12,
+    durationLabel: '0:40 Min.',
     description:
-      'Rhythmus-Training fürs Klavier: Linke Hand hält den geraden Puls, während die rechte Hand synkopierte Blues-Licks spielt.',
+      'Das vollständige klassische 12-Bar-Blues-Schema am Klavier: Linke Hand hält den Boogie-Puls, rechte Hand spielt synkopierte Blues-Licks über C7, F7 und G7.',
     pianoNotes: bluesRhythmPianoNotes,
   },
 

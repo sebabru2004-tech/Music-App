@@ -7,9 +7,11 @@ import { LibraryAndScanModal } from './components/LibraryAndScanModal';
 import { PianoKeyboard } from './components/PianoKeyboard';
 import { PianoSheetView } from './components/PianoSheetView';
 import { PianoWaterfallView } from './components/PianoWaterfallView';
+import { PracticeTimelineBar } from './components/PracticeTimelineBar';
 import { SettingsDrawer } from './components/SettingsDrawer';
 import { BUILT_IN_EXERCISES } from './data/exercises';
 import { FAMOUS_PIANO_SONGS, type PianoDifficulty, simplifyPianoNotes } from './data/famousSongs';
+import { loadFullCatalogExercise } from './data/songCatalog';
 import { midiManager } from './midi/midiManager';
 import type {
   DrumMidiMap,
@@ -26,8 +28,10 @@ import type {
 import { DEFAULT_YAMAHA_DTX_MAP, DRUM_PADS, midiToNoteName } from './types/music';
 
 const DTX_STORAGE_KEY = 'taktwerk_yamaha_dtx_map_v1';
+const FAVORITES_STORAGE_KEY = 'taktwerk_favorites_v1';
+const RECENT_STORAGE_KEY = 'taktwerk_recent_v1';
 
-// Merge rich Famous Piano Songs + Drum Exercises without duplicates
+// Merge full-length Famous Piano Songs + Drum & Piano Workouts without duplicates
 const INITIAL_EXERCISES: Exercise[] = [
   ...FAMOUS_PIANO_SONGS,
   ...BUILT_IN_EXERCISES.filter((ex) => !FAMOUS_PIANO_SONGS.some((f) => f.id === ex.id)),
@@ -78,10 +82,35 @@ function loadSavedDtxMap(): DrumMidiMap {
   }
 }
 
+function loadSavedFavorites(): Set<string> {
+  try {
+    const raw = localStorage.getItem(FAVORITES_STORAGE_KEY);
+    if (!raw) return new Set(['piano-fuer-elise', 'piano-bach-prelude-c', 'piano-gymnopedie']);
+    return new Set(JSON.parse(raw) as string[]);
+  } catch {
+    return new Set();
+  }
+}
+
+function loadSavedRecent(): string[] {
+  try {
+    const raw = localStorage.getItem(RECENT_STORAGE_KEY);
+    if (!raw) return ['piano-fuer-elise'];
+    return JSON.parse(raw) as string[];
+  } catch {
+    return ['piano-fuer-elise'];
+  }
+}
+
 export function App() {
   const [exercises, setExercises] = useState<Exercise[]>(INITIAL_EXERCISES);
   const [instrument, setInstrument] = useState<InstrumentMode>('piano');
   const [selectedExerciseId, setSelectedExerciseId] = useState<string>('piano-fuer-elise');
+  const [isLoadingScore, setIsLoadingScore] = useState<boolean>(false);
+
+  // Discovery Persistence (Favorites & Recently Practised)
+  const [favoriteIds, setFavoriteIds] = useState<Set<string>>(loadSavedFavorites);
+  const [recentIds, setRecentIds] = useState<string[]>(loadSavedRecent);
 
   // Calm Display & Practice Personalization (managed inside SettingsDrawer)
   const [pianoView, setPianoView] = useState<PianoViewMode>('both');
@@ -92,14 +121,19 @@ export function App() {
   const [difficulty, setDifficulty] = useState<PianoDifficulty>('very_easy');
   const [easyKeyWhiteOnly, setEasyKeyWhiteOnly] = useState<boolean>(false);
 
-  // Transport & Tempo
+  // Transport, Tempo & Section Practice (A-B Loop)
   const [isPlaying, setIsPlaying] = useState<boolean>(false);
   const [demoAutoPlay, setDemoAutoPlay] = useState<boolean>(false);
   const [loopEnabled, setLoopEnabled] = useState<boolean>(true);
   const [metronomeOn, setMetronomeOn] = useState<boolean>(true);
   const [autoSpeedUp, setAutoSpeedUp] = useState<boolean>(false);
-  const [bpm, setBpm] = useState<number>(88);
+  const [bpm, setBpm] = useState<number>(126);
   const [currentBeat, setCurrentBeat] = useState<number>(0);
+  const [loopRangeMeasures, setLoopRangeMeasures] = useState<{
+    startMeasure: number;
+    endMeasure: number;
+  } | null>(null);
+  const [pendingLoopStartMeasure, setPendingLoopStartMeasure] = useState<number | null>(null);
 
   // Hit & MIDI Tracking
   const [hitIds, setHitIds] = useState<Set<string>>(new Set());
@@ -123,8 +157,9 @@ export function App() {
   const [dtxMap, setDtxMap] = useState<DrumMidiMap>(loadSavedDtxMap);
   const [learningPad, setLearningPad] = useState<DrumPadId | null>(null);
 
-  // Animation Refs
+  // Animation & Seek Refs
   const beatRef = useRef<number>(0);
+  const seekFloorBeatRef = useRef<number>(0);
   const lastFrameTimeRef = useRef<number>(0);
   const hitIdsRef = useRef<Set<string>>(new Set());
   const missedIdsRef = useRef<Set<string>>(new Set());
@@ -138,7 +173,32 @@ export function App() {
     return exercises.find((e) => e.instrument === instrument) || exercises[0];
   }, [exercises, selectedExerciseId, instrument]);
 
-  // Apply Easy-Piano Simplifier dynamically to any Piano piece!
+  // Lazily load full-length public-domain MIDI scores from ./songs/*.mid on demand
+  useEffect(() => {
+    if (!rawExercise.midiUrl || (rawExercise.pianoNotes && rawExercise.pianoNotes.length > 0)) {
+      return;
+    }
+    let cancelled = false;
+    setIsLoadingScore(true);
+
+    loadFullCatalogExercise(rawExercise)
+      .then((loaded) => {
+        if (cancelled) return;
+        setExercises((prev) => prev.map((item) => (item.id === loaded.id ? loaded : item)));
+      })
+      .catch((err) => {
+        console.error('Fehler beim Laden der Partitur:', err);
+      })
+      .finally(() => {
+        if (!cancelled) setIsLoadingScore(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [rawExercise]);
+
+  // Apply Easy-Piano Simplifier dynamically across any full-length Piano piece
   const activePianoNotes = useMemo(() => {
     if (rawExercise.instrument !== 'piano' || !rawExercise.pianoNotes) return [];
     return simplifyPianoNotes(
@@ -148,6 +208,11 @@ export function App() {
       easyKeyWhiteOnly,
     );
   }, [rawExercise, difficulty, easyKeyWhiteOnly]);
+
+  const preferFlats = useMemo(
+    () => !easyKeyWhiteOnly && (rawExercise.keySignatureFifths ?? 0) < 0,
+    [easyKeyWhiteOnly, rawExercise.keySignatureFifths],
+  );
 
   const { minMidi, maxMidi } = useMemo(() => {
     if (activePianoNotes.length === 0) return { minMidi: 36, maxMidi: 84 };
@@ -162,39 +227,82 @@ export function App() {
     return { minMidi: Math.min(36, snappedLo), maxMidi: Math.max(84, snappedHi) };
   }, [activePianoNotes]);
 
-  const resetSession = useCallback((targetBpm?: number) => {
-    beatRef.current = 0;
-    setCurrentBeat(0);
+  const seekToBeat = useCallback((targetBeat: number) => {
+    const safeBeat = Math.max(0, targetBeat);
+    beatRef.current = safeBeat;
+    seekFloorBeatRef.current = safeBeat;
+    setCurrentBeat(safeBeat);
     hitIdsRef.current = new Set();
     missedIdsRef.current = new Set();
     playedAutoIdsRef.current = new Set();
     playedBackingIdsRef.current = new Set();
-    lastMetronomeBeatRef.current = -1;
+    lastMetronomeBeatRef.current = Math.floor(safeBeat) - 1;
     setHitIds(new Set());
     setEvaluation(null);
-    setStats({ hits: 0, total: 0 });
-    if (targetBpm !== undefined) setBpm(targetBpm);
   }, []);
 
-  // Reset hit IDs whenever difficulty or Easy-Key changes so simplified notes match cleanly
+  const resetSession = useCallback(
+    (targetBpm?: number) => {
+      const startBeat = loopRangeMeasures
+        ? (loopRangeMeasures.startMeasure - 1) * rawExercise.beatsPerMeasure
+        : 0;
+      seekToBeat(startBeat);
+      setStats({ hits: 0, total: 0 });
+      if (targetBpm !== undefined) setBpm(targetBpm);
+    },
+    [loopRangeMeasures, rawExercise.beatsPerMeasure, seekToBeat],
+  );
+
+  // Reset hit tracking whenever difficulty or Easy-Key changes so simplified notes align cleanly
   useEffect(() => {
-    resetSession();
-  }, [difficulty, easyKeyWhiteOnly, resetSession]);
+    seekToBeat(beatRef.current);
+  }, [difficulty, easyKeyWhiteOnly, seekToBeat]);
+
+  const recordRecentPiece = useCallback((id: string) => {
+    setRecentIds((prev) => {
+      const next = [id, ...prev.filter((x) => x !== id)].slice(0, 14);
+      try {
+        localStorage.setItem(RECENT_STORAGE_KEY, JSON.stringify(next));
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+  }, []);
+
+  const toggleFavorite = useCallback((id: string) => {
+    setFavoriteIds((prev) => {
+      const copy = new Set(prev);
+      if (copy.has(id)) copy.delete(id);
+      else copy.add(id);
+      try {
+        localStorage.setItem(FAVORITES_STORAGE_KEY, JSON.stringify(Array.from(copy)));
+      } catch {
+        // ignore
+      }
+      return copy;
+    });
+  }, []);
 
   const selectExercise = useCallback(
     (ex: Exercise) => {
       setIsPlaying(false);
       setDemoAutoPlay(false);
+      setLoopRangeMeasures(null);
+      setPendingLoopStartMeasure(null);
       setInstrument(ex.instrument);
       setSelectedExerciseId(ex.id);
+      recordRecentPiece(ex.id);
       if (ex.instrument === 'drums') {
         setPracticeMode('rhythm');
       } else {
         setPracticeMode('wait');
       }
-      resetSession(ex.bpm);
+      seekToBeat(0);
+      setStats({ hits: 0, total: 0 });
+      setBpm(ex.bpm);
     },
-    [resetSession],
+    [recordRecentPiece, seekToBeat],
   );
 
   const switchInstrument = (next: InstrumentMode) => {
@@ -202,6 +310,49 @@ export function App() {
     const first = exercises.find((e) => e.instrument === next);
     if (first) selectExercise(first);
   };
+
+  const handleSeekToMeasure = useCallback(
+    (measure1Indexed: number) => {
+      const targetBeat = Math.max(0, (measure1Indexed - 1) * rawExercise.beatsPerMeasure);
+      seekToBeat(targetBeat);
+    },
+    [rawExercise.beatsPerMeasure, seekToBeat],
+  );
+
+  const handleSetOrClearABLoop = useCallback(
+    (explicitRange?: { startMeasure: number; endMeasure: number } | null) => {
+      const measuresCount = Math.max(1, Math.ceil(rawExercise.totalBeats / rawExercise.beatsPerMeasure));
+      if (explicitRange === null) {
+        setLoopRangeMeasures(null);
+        setPendingLoopStartMeasure(null);
+        return;
+      }
+      if (explicitRange) {
+        setLoopRangeMeasures(explicitRange);
+        setPendingLoopStartMeasure(null);
+        seekToBeat((explicitRange.startMeasure - 1) * rawExercise.beatsPerMeasure);
+        return;
+      }
+
+      const curMeasure = Math.min(
+        measuresCount,
+        Math.max(1, Math.floor(beatRef.current / rawExercise.beatsPerMeasure) + 1),
+      );
+      if (pendingLoopStartMeasure === null) {
+        setPendingLoopStartMeasure(curMeasure);
+      } else {
+        const startM = Math.min(pendingLoopStartMeasure, curMeasure);
+        const endM =
+          curMeasure === pendingLoopStartMeasure
+            ? Math.min(measuresCount, startM + 3)
+            : Math.max(pendingLoopStartMeasure, curMeasure);
+        setLoopRangeMeasures({ startMeasure: startM, endMeasure: endM });
+        setPendingLoopStartMeasure(null);
+        seekToBeat((startM - 1) * rawExercise.beatsPerMeasure);
+      }
+    },
+    [pendingLoopStartMeasure, rawExercise.beatsPerMeasure, rawExercise.totalBeats, seekToBeat],
+  );
 
   useEffect(() => {
     const unsub = midiManager.onDevicesChange((devs, supported) => {
@@ -222,11 +373,12 @@ export function App() {
     const lh = new Set<number>();
     const allM = new Set<number>();
     const pads = new Set<DrumPadId>();
+    const floorBeat = seekFloorBeatRef.current - 0.04;
 
     if (rawExercise.instrument === 'piano') {
       const win = practiceMode === 'wait' ? 0.14 : 0.28;
       activePianoNotes.forEach((n) => {
-        if (hitIds.has(n.id) || !isPianoNoteRequiredByUser(n.hand)) return;
+        if (n.startBeat < floorBeat || hitIds.has(n.id) || !isPianoNoteRequiredByUser(n.hand)) return;
         if (Math.abs(n.startBeat - currentBeat) <= win) {
           allM.add(n.midi);
           if (n.hand === 'right') rh.add(n.midi);
@@ -236,7 +388,7 @@ export function App() {
     } else if (rawExercise.drumHits) {
       const win = practiceMode === 'wait' ? 0.12 : 0.24;
       rawExercise.drumHits.forEach((h) => {
-        if (!hitIds.has(h.id) && Math.abs(h.startBeat - currentBeat) <= win) {
+        if (h.startBeat >= floorBeat && !hitIds.has(h.id) && Math.abs(h.startBeat - currentBeat) <= win) {
           pads.add(h.pad);
         }
       });
@@ -257,10 +409,14 @@ export function App() {
 
       if (rawExercise.instrument !== 'piano') return;
       const bNow = beatRef.current;
+      const floorBeat = seekFloorBeatRef.current - 0.04;
 
       if (practiceMode === 'wait' && !demoAutoPlay) {
         const pending = activePianoNotes.filter(
-          (n) => !hitIdsRef.current.has(n.id) && isPianoNoteRequiredByUser(n.hand),
+          (n) =>
+            n.startBeat >= floorBeat &&
+            !hitIdsRef.current.has(n.id) &&
+            isPianoNoteRequiredByUser(n.hand),
         );
         if (pending.length === 0) return;
         const nextBeat = pending[0].startBeat;
@@ -275,7 +431,7 @@ export function App() {
             setStats((s) => ({ hits: s.hits + 1, total: s.total + 1 }));
             setEvaluation({
               judgement: 'perfect',
-              label: `Richtig · ${midiToNoteName(midi)}`,
+              label: `Richtig · ${midiToNoteName(midi, preferFlats)}`,
               timestamp: performance.now(),
             });
             if (!isPlaying) {
@@ -284,11 +440,11 @@ export function App() {
               setIsPlaying(true);
             }
           } else {
-            const exp = chordNotes.map((c) => midiToNoteName(c.midi)).join(', ');
+            const exp = chordNotes.map((c) => midiToNoteName(c.midi, preferFlats)).join(', ');
             setStats((s) => ({ ...s, total: s.total + 1 }));
             setEvaluation({
               judgement: 'wrong',
-              label: `${midiToNoteName(midi)} statt ${exp}`,
+              label: `${midiToNoteName(midi, preferFlats)} statt ${exp}`,
               timestamp: performance.now(),
             });
           }
@@ -303,7 +459,14 @@ export function App() {
       let bestDiff = Infinity;
 
       for (const n of activePianoNotes) {
-        if (hitIdsRef.current.has(n.id) || !isPianoNoteRequiredByUser(n.hand) || n.midi !== midi) continue;
+        if (
+          n.startBeat < floorBeat ||
+          hitIdsRef.current.has(n.id) ||
+          !isPianoNoteRequiredByUser(n.hand) ||
+          n.midi !== midi
+        ) {
+          continue;
+        }
         const diff = Math.abs(n.startBeat - bNow);
         if (diff <= maxWin && diff < bestDiff) {
           bestDiff = diff;
@@ -319,19 +482,28 @@ export function App() {
         setEvaluation({
           judgement: Math.abs(deltaMs) <= 45 ? 'perfect' : 'good',
           deltaMs,
-          label: `${Math.abs(deltaMs) <= 45 ? 'Perfekt' : 'Gut'} · ${midiToNoteName(midi)}`,
+          label: `${Math.abs(deltaMs) <= 45 ? 'Perfekt' : 'Gut'} · ${midiToNoteName(midi, preferFlats)}`,
           timestamp: performance.now(),
         });
       } else {
         setStats((s) => ({ ...s, total: s.total + 1 }));
         setEvaluation({
           judgement: 'wrong',
-          label: `Daneben · ${midiToNoteName(midi)}`,
+          label: `Daneben · ${midiToNoteName(midi, preferFlats)}`,
           timestamp: performance.now(),
         });
       }
     },
-    [rawExercise, activePianoNotes, practiceMode, demoAutoPlay, isPianoNoteRequiredByUser, isPlaying, bpm],
+    [
+      rawExercise,
+      activePianoNotes,
+      practiceMode,
+      demoAutoPlay,
+      isPianoNoteRequiredByUser,
+      isPlaying,
+      bpm,
+      preferFlats,
+    ],
   );
 
   const handleUserPianoRelease = useCallback((midi: number) => {
@@ -359,10 +531,11 @@ export function App() {
       if (rawExercise.instrument !== 'drums' || !rawExercise.drumHits) return;
       const hits = rawExercise.drumHits;
       const bNow = beatRef.current;
+      const floorBeat = seekFloorBeatRef.current - 0.04;
       const padLabel = DRUM_PADS.find((p) => p.id === pad)?.shortLabel || pad;
 
       if (practiceMode === 'wait' && !demoAutoPlay) {
-        const pending = hits.filter((h) => !hitIdsRef.current.has(h.id));
+        const pending = hits.filter((h) => h.startBeat >= floorBeat && !hitIdsRef.current.has(h.id));
         if (pending.length === 0) return;
         const nextBeat = pending[0].startBeat;
 
@@ -402,7 +575,7 @@ export function App() {
       let bestDiff = Infinity;
 
       for (const h of hits) {
-        if (hitIdsRef.current.has(h.id) || h.pad !== pad) continue;
+        if (h.startBeat < floorBeat || hitIdsRef.current.has(h.id) || h.pad !== pad) continue;
         const diff = Math.abs(h.startBeat - bNow);
         if (diff <= maxWin && diff < bestDiff) {
           bestDiff = diff;
@@ -437,7 +610,7 @@ export function App() {
   useEffect(() => {
     return midiManager.onMidiNote((evt) => {
       if (evt.type === 'noteon') {
-        setLastMidiMsg(`Note ${evt.note} (${midiToNoteName(evt.note)}) · Vel ${evt.rawVelocity}`);
+        setLastMidiMsg(`Note ${evt.note} (${midiToNoteName(evt.note, preferFlats)}) · Vel ${evt.rawVelocity}`);
         if (learningPad) {
           setDtxMap((prev) => {
             const existing = prev[learningPad] || [];
@@ -466,7 +639,7 @@ export function App() {
         handleUserPianoRelease(evt.note);
       }
     });
-  }, [instrument, learningPad, dtxMap, handleUserPianoPress, handleUserPianoRelease, handleUserDrumHit]);
+  }, [instrument, learningPad, dtxMap, preferFlats, handleUserPianoPress, handleUserPianoRelease, handleUserDrumHit]);
 
   // Computer Keyboard Support
   useEffect(() => {
@@ -516,35 +689,49 @@ export function App() {
     handleUserDrumHit,
   ]);
 
-  // 60fps Musical Transport Engine
+  // 60fps Musical Transport Engine (supports full-length pieces, seek & A-B Section Loop)
   useEffect(() => {
     if (!isPlaying) return;
     lastFrameTimeRef.current = performance.now();
     let raf = 0;
+
+    const loopStartBeat = loopRangeMeasures
+      ? (loopRangeMeasures.startMeasure - 1) * rawExercise.beatsPerMeasure
+      : 0;
+    const loopEndBeat = loopRangeMeasures
+      ? Math.min(rawExercise.totalBeats, loopRangeMeasures.endMeasure * rawExercise.beatsPerMeasure)
+      : rawExercise.totalBeats;
 
     const tick = (now: number) => {
       const dt = Math.min(0.08, (now - lastFrameTimeRef.current) / 1000);
       lastFrameTimeRef.current = now;
       const secPerBeat = 60 / bpm;
       const prevBeat = beatRef.current;
+      const floorBeat = seekFloorBeatRef.current - 0.04;
       let nextBeat = prevBeat + dt / secPerBeat;
 
-      // Wait-Mode freeze gate
+      // Wait-Mode freeze gate (respecting current seek position & A-B loop!)
       if (practiceMode === 'wait' && !demoAutoPlay) {
         if (rawExercise.instrument === 'piano') {
           const unhit = activePianoNotes.find(
-            (n) => !hitIdsRef.current.has(n.id) && isPianoNoteRequiredByUser(n.hand),
+            (n) =>
+              n.startBeat >= floorBeat &&
+              n.startBeat < loopEndBeat &&
+              !hitIdsRef.current.has(n.id) &&
+              isPianoNoteRequiredByUser(n.hand),
           );
           if (unhit && nextBeat >= unhit.startBeat) nextBeat = unhit.startBeat;
         } else if (rawExercise.drumHits) {
-          const unhit = rawExercise.drumHits.find((h) => !hitIdsRef.current.has(h.id));
+          const unhit = rawExercise.drumHits.find(
+            (h) => h.startBeat >= floorBeat && h.startBeat < loopEndBeat && !hitIdsRef.current.has(h.id),
+          );
           if (unhit && nextBeat >= unhit.startBeat) nextBeat = unhit.startBeat;
         }
       }
 
       if (metronomeOn && (practiceMode === 'rhythm' || demoAutoPlay)) {
         const wb = Math.floor(nextBeat);
-        if (wb !== lastMetronomeBeatRef.current && wb < rawExercise.totalBeats) {
+        if (wb !== lastMetronomeBeatRef.current && wb < loopEndBeat) {
           lastMetronomeBeatRef.current = wb;
           soundEngine.playMetronomeClick(wb % rawExercise.beatsPerMeasure === 0);
         }
@@ -552,7 +739,12 @@ export function App() {
 
       if (rawExercise.backingNotes && (practiceMode === 'rhythm' || demoAutoPlay)) {
         rawExercise.backingNotes.forEach((bn, idx) => {
-          if (!playedBackingIdsRef.current.has(idx) && nextBeat >= bn.startBeat && prevBeat <= bn.startBeat + 0.25) {
+          if (
+            bn.startBeat >= floorBeat &&
+            !playedBackingIdsRef.current.has(idx) &&
+            nextBeat >= bn.startBeat &&
+            prevBeat <= bn.startBeat + 0.25
+          ) {
             playedBackingIdsRef.current.add(idx);
             soundEngine.playBackingNote(bn.midi, bn.durationBeats * secPerBeat, bn.voice);
           }
@@ -560,7 +752,9 @@ export function App() {
       }
 
       if (rawExercise.instrument === 'piano') {
-        activePianoNotes.forEach((n) => {
+        for (const n of activePianoNotes) {
+          if (n.startBeat < floorBeat) continue;
+          if (n.startBeat > nextBeat + 0.05) break; // activePianoNotes is sorted by startBeat!
           const auto = demoAutoPlay || !isPianoNoteRequiredByUser(n.hand);
           if (auto && !playedAutoIdsRef.current.has(n.id) && nextBeat >= n.startBeat) {
             playedAutoIdsRef.current.add(n.id);
@@ -575,10 +769,10 @@ export function App() {
               );
             }
           }
-        });
+        }
       } else if (demoAutoPlay && rawExercise.drumHits) {
         rawExercise.drumHits.forEach((h) => {
-          if (!playedAutoIdsRef.current.has(h.id) && nextBeat >= h.startBeat) {
+          if (h.startBeat >= floorBeat && !playedAutoIdsRef.current.has(h.id) && nextBeat >= h.startBeat) {
             playedAutoIdsRef.current.add(h.id);
             soundEngine.playDrumPad(h.pad, h.accent ? 0.96 : h.ghost ? 0.36 : 0.78, true);
             hitIdsRef.current.add(h.id);
@@ -595,22 +789,23 @@ export function App() {
         });
       }
 
-      if (nextBeat >= rawExercise.totalBeats) {
-        if (loopEnabled) {
-          beatRef.current = 0;
-          setCurrentBeat(0);
+      if (nextBeat >= loopEndBeat) {
+        if (loopRangeMeasures || loopEnabled) {
+          beatRef.current = loopStartBeat;
+          seekFloorBeatRef.current = loopStartBeat;
+          setCurrentBeat(loopStartBeat);
           hitIdsRef.current = new Set();
           missedIdsRef.current = new Set();
           playedAutoIdsRef.current = new Set();
           playedBackingIdsRef.current = new Set();
-          lastMetronomeBeatRef.current = -1;
+          lastMetronomeBeatRef.current = Math.floor(loopStartBeat) - 1;
           setHitIds(new Set());
           if (autoSpeedUp && !demoAutoPlay && instrument === 'drums') {
             setBpm((prev) => Math.min(210, prev + (rawExercise.autoSpeedUpBpm || 4)));
           }
         } else {
-          beatRef.current = rawExercise.totalBeats;
-          setCurrentBeat(rawExercise.totalBeats);
+          beatRef.current = loopEndBeat;
+          setCurrentBeat(loopEndBeat);
           setIsPlaying(false);
           setDemoAutoPlay(false);
           return;
@@ -632,6 +827,7 @@ export function App() {
     demoAutoPlay,
     metronomeOn,
     loopEnabled,
+    loopRangeMeasures,
     autoSpeedUp,
     instrument,
     rawExercise,
@@ -680,7 +876,7 @@ export function App() {
             type="button"
             className="piece-selector-btn"
             onClick={() => setLibraryModalState({ open: true, tab: 'library' })}
-            title="Stück wechseln oder bekannte Lieder suchen"
+            title="Stück wechseln oder neue Werke in Originallänge entdecken"
           >
             <span className="piece-title-text">{rawExercise.title}</span>
             {instrument === 'piano' && <span className="piece-badge">{difficultyLabel}</span>}
@@ -694,7 +890,7 @@ export function App() {
             id="transport-reset-btn"
             type="button"
             className="quiet-icon-btn"
-            title="Zum Anfang"
+            title="Zum Anfang (bzw. Loop-Start)"
             onClick={() => {
               setIsPlaying(false);
               setDemoAutoPlay(false);
@@ -724,7 +920,7 @@ export function App() {
             <button
               type="button"
               className="tempo-step-btn"
-              onClick={() => setBpm((b) => Math.max(40, b - 4))}
+              onClick={() => setBpm((b) => Math.max(30, b - 4))}
               aria-label="Langsamer"
             >
               −
@@ -752,11 +948,13 @@ export function App() {
                   : ''
             }`}
           >
-            {evaluation
-              ? `${evaluation.label} (${accuracy}%)`
-              : practiceMode === 'wait'
-                ? 'Warte-Modus bereit'
-                : 'Im Takt bereit'}
+            {isLoadingScore
+              ? 'Lade Partitur…'
+              : evaluation
+                ? `${evaluation.label} (${accuracy}%)`
+                : practiceMode === 'wait'
+                  ? 'Warte-Modus bereit'
+                  : 'Im Takt bereit'}
           </span>
 
           <button
@@ -783,6 +981,18 @@ export function App() {
 
       {/* FULL-FOCUS MUSICAL STAGE (ZERO CLUTTER) */}
       <main className="focus-stage">
+        <PracticeTimelineBar
+          instrument={instrument}
+          currentBeat={currentBeat}
+          totalBeats={rawExercise.totalBeats}
+          beatsPerMeasure={rawExercise.beatsPerMeasure}
+          sections={rawExercise.sections}
+          loopRangeMeasures={loopRangeMeasures}
+          pendingLoopStartMeasure={pendingLoopStartMeasure}
+          onSeekToMeasure={handleSeekToMeasure}
+          onSetOrClearABLoop={handleSetOrClearABLoop}
+        />
+
         {instrument === 'piano' ? (
           <>
             {(pianoView === 'sheet' || pianoView === 'both') && (
@@ -795,6 +1005,7 @@ export function App() {
                 activeMidiNotes={activeMidiNotes}
                 expectedMidis={allExpectedMidis}
                 handFilter={handFilter}
+                keySignatureFifths={easyKeyWhiteOnly ? 0 : rawExercise.keySignatureFifths}
                 compact={pianoView === 'both'}
               />
             )}
@@ -916,7 +1127,7 @@ export function App() {
         onRetryMidi={() => void midiManager.init()}
       />
 
-      {/* SONG LIBRARY, WISH-SONG GENERATOR & SHEET SCANNER MODAL */}
+      {/* FULL-LENGTH SONG LIBRARY, DISCOVERY, WISH-SONG GENERATOR & OMR SHEET SCANNER MODAL */}
       <LibraryAndScanModal
         isOpen={libraryModalState.open}
         initialTab={libraryModalState.tab}
@@ -924,6 +1135,9 @@ export function App() {
         instrument={instrument}
         exercises={exercises}
         currentExerciseId={rawExercise.id}
+        favoriteIds={favoriteIds}
+        recentIds={recentIds}
+        onToggleFavorite={toggleFavorite}
         difficulty={difficulty}
         onChangeDifficulty={setDifficulty}
         dtxMap={dtxMap}

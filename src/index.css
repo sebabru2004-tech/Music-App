@@ -616,8 +616,8 @@ textarea {
 
 .library-modal {
   width: 100%;
-  max-width: 840px;
-  max-height: 88dvh;
+  max-width: 920px;
+  max-height: 89dvh;
   overflow-y: auto;
   background-color: #fbfaf7;
   color: #16191f;
@@ -800,6 +800,298 @@ textarea {
   font-size: 12.5px;
 }
 
+/* Calm Practice Timeline, Section Picker & A-B Loop Bar (32px height inside focus-stage) */
+.timeline-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  height: 32px;
+  padding: 0 12px;
+  background: hsl(215, 14%, 11%);
+  border-bottom: 1px solid var(--border-quiet);
+  flex-shrink: 0;
+  user-select: none;
+}
+
+.timeline-left,
+.timeline-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.timeline-step-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border-radius: 6px;
+  border: 1px solid var(--border-quiet);
+  background: transparent;
+  color: var(--text-soft);
+  cursor: pointer;
+}
+
+.timeline-step-btn:hover {
+  background: var(--bg-elevated);
+  color: var(--text-main);
+}
+
+.timeline-measure-readout {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text-soft);
+  min-width: 84px;
+  text-align: center;
+}
+
+.timeline-section-select {
+  height: 23px;
+  max-width: 195px;
+  padding: 0 6px;
+  border-radius: 6px;
+  border: 1px solid var(--border-quiet);
+  background: var(--bg-surface);
+  color: var(--text-soft);
+  font-size: 11.5px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.timeline-section-select:hover {
+  color: var(--text-main);
+  border-color: var(--border-medium);
+}
+
+.timeline-track-hitarea {
+  flex: 1;
+  min-width: 90px;
+  height: 24px;
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+  touch-action: none;
+}
+
+.timeline-track-bg {
+  position: relative;
+  width: 100%;
+  height: 6px;
+  border-radius: 999px;
+  background: hsla(210, 15%, 100%, 0.1);
+  overflow: visible;
+}
+
+.timeline-section-tick {
+  position: absolute;
+  top: -2px;
+  width: 1.5px;
+  height: 10px;
+  background: hsla(210, 15%, 100%, 0.28);
+  pointer-events: none;
+}
+
+.timeline-ab-region {
+  position: absolute;
+  top: -3px;
+  height: 12px;
+  border-radius: 4px;
+  pointer-events: none;
+}
+
+.timeline-ab-region.piano {
+  background: hsla(34, 85%, 56%, 0.28);
+  border: 1px solid hsla(34, 85%, 60%, 0.7);
+}
+
+.timeline-ab-region.drums {
+  background: hsla(174, 68%, 48%, 0.28);
+  border: 1px solid hsla(174, 68%, 55%, 0.7);
+}
+
+.timeline-progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  pointer-events: none;
+}
+
+.timeline-thumb {
+  position: absolute;
+  top: 50%;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: #ffffff;
+  border: 2.5px solid var(--piano-accent);
+  transform: translate(-50%, -50%);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.45);
+  pointer-events: none;
+}
+
+.timeline-ab-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 23px;
+  padding: 0 9px;
+  border-radius: 999px;
+  border: 1px solid var(--border-quiet);
+  background: var(--bg-surface);
+  color: var(--text-soft);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.timeline-ab-btn:hover {
+  background: var(--bg-elevated);
+  color: var(--text-main);
+}
+
+.timeline-ab-btn.subtle {
+  background: transparent;
+}
+
+.timeline-ab-btn.arming {
+  border-color: var(--piano-accent);
+  color: hsl(35, 88%, 74%);
+}
+
+.timeline-ab-btn.active.piano {
+  background: var(--piano-accent-soft);
+  border-color: var(--piano-accent);
+  color: hsl(35, 90%, 76%);
+}
+
+.timeline-ab-btn.active.drums {
+  background: var(--drum-accent-soft);
+  border-color: var(--drum-accent);
+  color: hsl(174, 75%, 74%);
+}
+
+/* Bright Modal Discovery Controls & Visual OMR Scanner Styles */
+.discover-pill-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 38px;
+  padding: 0 13px;
+  border-radius: 10px;
+  border: 1.5px solid #d49b54;
+  background-color: #fff5e6;
+  color: #6e3500;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.discover-pill-btn:hover {
+  background-color: #fde8ce;
+}
+
+.era-filter-row {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.era-chip {
+  min-height: 29px;
+  padding: 3px 11px;
+  border-radius: 999px;
+  border: 1px solid #d5cfc2;
+  background-color: #f3f0e8;
+  color: #3d4451;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.era-chip:hover {
+  background-color: #eae5da;
+  color: #14171c;
+}
+
+.era-chip.active {
+  background-color: #1c2026;
+  border-color: #1c2026;
+  color: #ffffff;
+}
+
+.song-era-badge {
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background-color: #efe9dc;
+  color: #4f4333;
+}
+
+.fav-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border-radius: 50%;
+  border: 1px solid transparent;
+  background: transparent;
+  color: #8a92a0;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.fav-icon-btn:hover {
+  background-color: #f3efe8;
+  color: #d9534f;
+}
+
+.fav-icon-btn.active {
+  color: #d9534f;
+}
+
+.scan-select {
+  min-height: 34px;
+  padding: 4px 10px;
+  border-radius: 8px;
+  border: 1.5px solid #cbc4b6;
+  background-color: #ffffff;
+  color: #16191f;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.omr-preview-box {
+  max-height: 310px;
+  overflow-y: auto;
+  border-radius: 10px;
+  border: 1.5px solid #d2cbbd;
+  background-color: #ffffff;
+  padding: 6px;
+}
+
+.omr-note-inspector {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background-color: #ffffff;
+  border: 1.5px solid #c96a12;
+  color: #16191f;
+}
+
 @media (max-width: 768px) {
   .zen-shell {
     height: auto;
@@ -809,6 +1101,11 @@ textarea {
   .zen-topbar {
     flex-wrap: wrap;
     justify-content: space-between;
+  }
+  .timeline-strip {
+    flex-wrap: wrap;
+    height: auto;
+    padding: 6px 10px;
   }
   .drum-kit-grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));

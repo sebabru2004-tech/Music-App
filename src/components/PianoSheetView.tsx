@@ -11,28 +11,26 @@ interface PianoSheetViewProps {
   activeMidiNotes: Set<number>;
   expectedMidis: Set<number>;
   handFilter: HandFilter;
+  keySignatureFifths?: number;
   compact?: boolean;
 }
 
-const STEP_HALF_SPACE = 5.5; // 11px between adjacent staff lines
-const TREBLE_BOTTOM_E4_Y = 98; // E4 = step +2
-const BASS_TOP_A3_Y = 146; // A3 = step -2
-const PLAYHEAD_X = 146;
-const PIXELS_PER_BEAT = 64;
+const STEP_HALF_SPACE = 5.3; // ~10.6px between adjacent staff lines
+const TREBLE_BOTTOM_E4_Y = 90; // E4 = step +2
+const BASS_TOP_A3_Y = 138; // A3 = step -2
+const PLAYHEAD_X = 148;
+const PIXELS_PER_BEAT = 70;
 
 function getNoteY(step: number, hand: 'right' | 'left'): number {
   if (hand === 'right') {
-    // Reference: E4 is step +2 at TREBLE_BOTTOM_E4_Y
     return TREBLE_BOTTOM_E4_Y - (step - 2) * STEP_HALF_SPACE;
   }
-  // Reference: A3 is step -2 at BASS_TOP_A3_Y
   return BASS_TOP_A3_Y - (step - -2) * STEP_HALF_SPACE;
 }
 
 function getLedgerLineYs(step: number, hand: 'right' | 'left'): number[] {
   const ys: number[] = [];
   if (hand === 'right') {
-    // Treble lines are steps 2, 4, 6, 8, 10
     if (step <= 0) {
       for (let s = 0; s >= step; s -= 2) {
         ys.push(getNoteY(s, 'right'));
@@ -43,7 +41,6 @@ function getLedgerLineYs(step: number, hand: 'right' | 'left'): number[] {
       }
     }
   } else {
-    // Bass lines are steps -10, -8, -6, -4, -2
     if (step >= 0) {
       for (let s = 0; s <= step; s += 2) {
         ys.push(getNoteY(s, 'left'));
@@ -66,11 +63,14 @@ export const PianoSheetView: React.FC<PianoSheetViewProps> = ({
   activeMidiNotes,
   expectedMidis,
   handFilter,
+  keySignatureFifths = 0,
   compact = false,
 }) => {
-  const measuresCount = Math.ceil(totalBeats / beatsPerMeasure);
+  const measuresCount = Math.max(1, Math.ceil(totalBeats / beatsPerMeasure));
+  const preferFlats = keySignatureFifths < 0;
+  const timeSigBottom = beatsPerMeasure === 6 || beatsPerMeasure === 9 || beatsPerMeasure === 12 ? 8 : 4;
 
-  // Detect live pressed wrong notes so we can show red ghost noteheads right on the staff!
+  // Detect live pressed wrong notes so we can show red ghost noteheads right on the staff
   const wrongPressedMidis = useMemo(() => {
     const wrong: number[] = [];
     activeMidiNotes.forEach((m) => {
@@ -79,29 +79,26 @@ export const PianoSheetView: React.FC<PianoSheetViewProps> = ({
     return wrong;
   }, [activeMidiNotes, expectedMidis]);
 
-  const svgHeight = 252;
+  // Visible measure window for 60fps performance on 150+ measure full-length pieces
+  const firstVisibleMeasure = Math.max(0, Math.floor((currentBeat - 6) / beatsPerMeasure));
+  const lastVisibleMeasure = Math.min(measuresCount, Math.ceil((currentBeat + 24) / beatsPerMeasure));
+
+  const svgHeight = 232;
   const viewWidth = 1480;
 
   return (
     <div
       className="sheet-paper-container"
-      style={{ height: compact ? 186 : 248 }}
+      style={{ height: compact ? 174 : 236 }}
       aria-label="Klassische Klavier-Notenansicht"
     >
-      <div className="sheet-header-bar">
-        <span>Klassisches Notenblatt · Violinschlüssel (RH) &amp; Bassschlüssel (LH)</span>
-        <span>
-          Takt {Math.min(measuresCount, Math.floor(currentBeat / beatsPerMeasure) + 1)} / {measuresCount}
-        </span>
-      </div>
-
       <svg
         viewBox={`0 0 ${viewWidth} ${svgHeight}`}
         width="100%"
-        height={compact ? '164' : '224'}
+        height={compact ? '172' : '232'}
         preserveAspectRatio="xMinYMid meet"
       >
-        {/* Continuous Staff Lines across full sheet */}
+        {/* Continuous Staff Lines across viewport */}
         {[0, 1, 2, 3, 4].map((idx) => {
           const yTreble = TREBLE_BOTTOM_E4_Y - idx * (STEP_HALF_SPACE * 2);
           const yBass = BASS_TOP_A3_Y + idx * (STEP_HALF_SPACE * 2);
@@ -115,8 +112,9 @@ export const PianoSheetView: React.FC<PianoSheetViewProps> = ({
 
         {/* Scrolling Music Layer */}
         <g transform={`translate(${PLAYHEAD_X - currentBeat * PIXELS_PER_BEAT}, 0)`}>
-          {/* Measure Barlines & Measure Numbers */}
-          {Array.from({ length: measuresCount + 1 }).map((_, mIdx) => {
+          {/* Culled Measure Barlines & Measure Numbers */}
+          {Array.from({ length: Math.max(0, lastVisibleMeasure - firstVisibleMeasure + 1) }).map((_, offset) => {
+            const mIdx = firstVisibleMeasure + offset;
             const x = mIdx * beatsPerMeasure * PIXELS_PER_BEAT;
             const topY = TREBLE_BOTTOM_E4_Y - 8 * STEP_HALF_SPACE;
             const botY = BASS_TOP_A3_Y + 8 * STEP_HALF_SPACE;
@@ -135,7 +133,7 @@ export const PianoSheetView: React.FC<PianoSheetViewProps> = ({
                   <line x1={x - 5} y1={topY} x2={x - 5} y2={botY} stroke="#7b756b" strokeWidth={1.1} />
                 )}
                 {mIdx < measuresCount && (
-                  <text x={x + 6} y={topY - 10} fontSize={10.5} fill="#7d776d" fontWeight={600}>
+                  <text x={x + 6} y={topY - 9} fontSize={10.5} fill="#7d776d" fontWeight={600}>
                     {mIdx + 1}
                   </text>
                 )}
@@ -143,10 +141,10 @@ export const PianoSheetView: React.FC<PianoSheetViewProps> = ({
             );
           })}
 
-          {/* Engraved Notes */}
+          {/* Engraved Notes (culled to visible beat window for instant rendering on 2,500+ note pieces) */}
           {notes.map((note) => {
-            if (Math.abs(note.startBeat - currentBeat) > 15) return null; // Cull far off-screen notes
-            const { step, accidental } = midiToDiatonicStepFromC4(note.midi);
+            if (note.startBeat < currentBeat - 4 || note.startBeat > currentBeat + 21) return null;
+            const { step, accidental } = midiToDiatonicStepFromC4(note.midi, preferFlats);
             const x = note.startBeat * PIXELS_PER_BEAT + 16;
             const y = getNoteY(step, note.hand);
             const ledgers = getLedgerLineYs(step, note.hand);
@@ -164,25 +162,22 @@ export const PianoSheetView: React.FC<PianoSheetViewProps> = ({
 
             const isHollow = note.durationBeats >= 1.75;
             const isWhole = note.durationBeats >= 3.5;
-            const isEighthOrShorter = note.durationBeats <= 0.6;
+            const isEighthOrShorter = note.durationBeats <= 0.62;
+            const isSixteenthOrShorter = note.durationBeats <= 0.32;
             const isDotted =
-              Math.abs(note.durationBeats - 1.5) < 0.12 || Math.abs(note.durationBeats - 3) < 0.12;
+              Math.abs(note.durationBeats - 0.75) < 0.08 ||
+              Math.abs(note.durationBeats - 1.5) < 0.12 ||
+              Math.abs(note.durationBeats - 3) < 0.12;
 
             const stemUp = note.hand === 'right' ? step < 6 : step < -6;
             const stemX = stemUp ? x + 6 : x - 6;
-            const stemY2 = stemUp ? y - 31 : y + 31;
+            const stemY2 = stemUp ? y - 30 : y + 30;
 
             return (
               <g key={note.id}>
                 {/* Chord Symbol above Treble Staff */}
                 {note.chordLabel && (
-                  <text
-                    x={x - 6}
-                    y={24}
-                    fontSize={13}
-                    fontWeight={700}
-                    fill="#2b2926"
-                  >
+                  <text x={x - 6} y={20} fontSize={12.5} fontWeight={700} fill="#2b2926">
                     {note.chordLabel}
                   </text>
                 )}
@@ -200,16 +195,10 @@ export const PianoSheetView: React.FC<PianoSheetViewProps> = ({
                   />
                 ))}
 
-                {/* Accidental (#) */}
-                {accidental === 'sharp' && (
-                  <text
-                    x={x - 18}
-                    y={y + 4.5}
-                    fontSize={14}
-                    fontWeight={700}
-                    fill={fill}
-                  >
-                    ♯
+                {/* Accidental (♯ or ♭) */}
+                {accidental && (
+                  <text x={x - 18} y={y + 4.5} fontSize={14} fontWeight={700} fill={fill}>
+                    {accidental === 'flat' ? '♭' : '♯'}
                   </text>
                 )}
 
@@ -232,12 +221,26 @@ export const PianoSheetView: React.FC<PianoSheetViewProps> = ({
                   />
                 )}
 
+                {/* Second Sixteenth Flag */}
+                {isSixteenthOrShorter && !isWhole && (
+                  <path
+                    d={
+                      stemUp
+                        ? `M ${stemX} ${stemY2 + 7} C ${stemX + 9} ${stemY2 + 13}, ${stemX + 10} ${stemY2 + 20}, ${stemX + 3} ${stemY2 + 26}`
+                        : `M ${stemX} ${stemY2 - 7} C ${stemX + 9} ${stemY2 - 13}, ${stemX + 10} ${stemY2 - 20}, ${stemX + 3} ${stemY2 - 26}`
+                    }
+                    fill="none"
+                    stroke={fill}
+                    strokeWidth={1.7}
+                  />
+                )}
+
                 {/* Notehead */}
                 <ellipse
                   cx={x}
                   cy={y}
-                  rx={6.6}
-                  ry={4.8}
+                  rx={6.4}
+                  ry={4.7}
                   transform={`rotate(-18 ${x} ${y})`}
                   fill={isHollow ? '#faf7f0' : fill}
                   stroke={fill}
@@ -267,47 +270,40 @@ export const PianoSheetView: React.FC<PianoSheetViewProps> = ({
         {/* Playhead Cursor Line */}
         <line
           x1={PLAYHEAD_X + 16}
-          y1={28}
+          y1={24}
           x2={PLAYHEAD_X + 16}
-          y2={210}
+          y2={198}
           stroke="#e88c2c"
           strokeWidth={2.4}
           strokeDasharray="4 2"
         />
 
-        {/* Live Wrong-Note Indicator on the Staff! */}
+        {/* Live Wrong-Note Indicator on the Staff */}
         {wrongPressedMidis.map((midi) => {
           const hand: 'right' | 'left' = midi >= 60 ? 'right' : 'left';
-          const { step, accidental } = midiToDiatonicStepFromC4(midi);
+          const { step, accidental } = midiToDiatonicStepFromC4(midi, preferFlats);
           const y = getNoteY(step, hand);
           const x = PLAYHEAD_X + 16;
           return (
             <g key={`wrong-${midi}`}>
-              <ellipse
-                cx={x}
-                cy={y}
-                rx={7}
-                ry={5}
-                fill="#d93829"
-                opacity={0.9}
-              />
+              <ellipse cx={x} cy={y} rx={7} ry={5} fill="#d93829" opacity={0.9} />
               <text x={x + 11} y={y + 4} fontSize={11} fontWeight={700} fill="#c82819">
-                {accidental === 'sharp' ? '♯ ' : ''}
-                {midiToNoteName(midi)}?
+                {accidental === 'sharp' ? '♯ ' : accidental === 'flat' ? '♭ ' : ''}
+                {midiToNoteName(midi, preferFlats)}?
               </text>
             </g>
           );
         })}
 
         {/* Fixed Left Margin Mask with Grand Staff Brace, Treble & Bass Clefs, and Time Signature */}
-        <rect x={0} y={0} width={108} height={svgHeight} fill="#faf7f0" />
+        <rect x={0} y={0} width={110} height={svgHeight} fill="#faf7f0" />
         {[0, 1, 2, 3, 4].map((idx) => {
           const yTreble = TREBLE_BOTTOM_E4_Y - idx * (STEP_HALF_SPACE * 2);
           const yBass = BASS_TOP_A3_Y + idx * (STEP_HALF_SPACE * 2);
           return (
             <g key={`left-lines-${idx}`}>
-              <line x1={18} y1={yTreble} x2={108} y2={yTreble} stroke="#c8c1b4" strokeWidth={1.15} />
-              <line x1={18} y1={yBass} x2={108} y2={yBass} stroke="#c8c1b4" strokeWidth={1.15} />
+              <line x1={18} y1={yTreble} x2={110} y2={yTreble} stroke="#c8c1b4" strokeWidth={1.15} />
+              <line x1={18} y1={yBass} x2={110} y2={yBass} stroke="#c8c1b4" strokeWidth={1.15} />
             </g>
           );
         })}
@@ -322,25 +318,25 @@ export const PianoSheetView: React.FC<PianoSheetViewProps> = ({
         />
 
         {/* Treble Clef (𝄞) & Bass Clef (𝄢) */}
-        <text x={25} y={96} fontSize={54} fill="#1f1d1a" fontFamily="serif">
+        <text x={24} y={88} fontSize={52} fill="#1f1d1a" fontFamily="serif">
           𝄞
         </text>
-        <text x={26} y={180} fontSize={41} fill="#1f1d1a" fontFamily="serif">
+        <text x={25} y={170} fontSize={39} fill="#1f1d1a" fontFamily="serif">
           𝄢
         </text>
 
         {/* Time Signature */}
-        <text x={74} y={74} fontSize={20} fontWeight={800} fill="#252320" fontFamily="serif">
+        <text x={74} y={67} fontSize={19} fontWeight={800} fill="#252320" fontFamily="serif">
           {beatsPerMeasure}
         </text>
-        <text x={74} y={96} fontSize={20} fontWeight={800} fill="#252320" fontFamily="serif">
-          4
+        <text x={74} y={88} fontSize={19} fontWeight={800} fill="#252320" fontFamily="serif">
+          {timeSigBottom}
         </text>
-        <text x={74} y={166} fontSize={20} fontWeight={800} fill="#252320" fontFamily="serif">
+        <text x={74} y={157} fontSize={19} fontWeight={800} fill="#252320" fontFamily="serif">
           {beatsPerMeasure}
         </text>
-        <text x={74} y={188} fontSize={20} fontWeight={800} fill="#252320" fontFamily="serif">
-          4
+        <text x={74} y={178} fontSize={19} fontWeight={800} fill="#252320" fontFamily="serif">
+          {timeSigBottom}
         </text>
       </svg>
     </div>
