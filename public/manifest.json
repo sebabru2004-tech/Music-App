@@ -1,0 +1,10 @@
+{
+  "name": "TaktWerk – Klavier & Schlagzeug MIDI Studio",
+  "short_name": "TaktWerk",
+  "description": "Echtzeit-MIDI-Trainer für Roland F107 Klavier und Yamaha DTX6K3-X E-Drums",
+  "start_url": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#14171a",
+  "theme_color": "#14171a"
+}
